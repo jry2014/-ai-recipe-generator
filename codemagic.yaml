@@ -1,13 +1,13 @@
 workflows:
 
-  # ── Android: runs on every push to main/develop ───────────────
+  # ── Android: push to main/develop ─────────────────────────────
   android-workflow:
     name: Android Build & Test
     max_build_duration: 60
     instance_type: mac_mini_m1
 
     environment:
-      flutter: stable
+      node: v18
       java: 17
 
     triggering:
@@ -21,48 +21,59 @@ workflows:
           include: true
 
     scripts:
-      - name: Get packages
-        script: flutter pub get
+      - name: Install dependencies
+        script: yarn install --frozen-lockfile
 
-      - name: Analyze
-        script: flutter analyze --fatal-infos
+      - name: Lint
+        script: yarn lint
 
-      - name: Test
-        script: flutter test --reporter expanded
+      - name: Unit tests
+        script: yarn test --passWithNoTests
+
+      - name: Set up Android SDK
+        script: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
 
       - name: Build debug APK
-        script: flutter build apk --debug
+        script: |
+          cd android
+          ./gradlew assembleDebug
 
       - name: Build release APK
         script: |
-          flutter build apk --release \
-            --build-name=1.0.$PROJECT_BUILD_NUMBER \
-            --build-number=$PROJECT_BUILD_NUMBER
+          cd android
+          ./gradlew assembleRelease \
+            -PversionCode=$PROJECT_BUILD_NUMBER \
+            -PversionName=1.0.$PROJECT_BUILD_NUMBER
 
-      - name: Build App Bundle (AAB)
+      - name: Build release AAB
         script: |
-          flutter build appbundle --release \
-            --build-name=1.0.$PROJECT_BUILD_NUMBER \
-            --build-number=$PROJECT_BUILD_NUMBER
+          cd android
+          ./gradlew bundleRelease \
+            -PversionCode=$PROJECT_BUILD_NUMBER \
+            -PversionName=1.0.$PROJECT_BUILD_NUMBER
 
     artifacts:
-      - build/app/outputs/flutter-apk/app-debug.apk
-      - build/app/outputs/flutter-apk/app-release.apk
-      - build/app/outputs/bundle/release/app-release.aab
+      - android/app/build/outputs/apk/debug/app-debug.apk
+      - android/app/build/outputs/apk/release/app-release.apk
+      - android/app/build/outputs/bundle/release/app-release.aab
 
     publishing:
       email:
         recipients:
-          - your@email.com   # ← replace with your email
+          - your@email.com    # ← replace with your email
         notify:
           success: true
           failure: true
 
-  # ── PR check: fast lint+test only, no build artifact ──────────
+  # ── PR check: fast lint + test only ───────────────────────────
   pr-check:
     name: PR — Lint & Test
     max_build_duration: 20
     instance_type: linux_x2
+
+    environment:
+      node: v18
 
     triggering:
       events:
@@ -72,31 +83,31 @@ workflows:
           include: true
 
     scripts:
-      - name: Get packages
-        script: flutter pub get
+      - name: Install dependencies
+        script: yarn install --frozen-lockfile
 
-      - name: Analyze
-        script: flutter analyze --fatal-infos
+      - name: Lint
+        script: yarn lint
 
-      - name: Test
-        script: flutter test --reporter expanded
+      - name: Unit tests
+        script: yarn test --passWithNoTests
 
     publishing:
       email:
         recipients:
-          - your@email.com   # ← replace with your email
+          - your@email.com    # ← replace with your email
         notify:
           success: false
           failure: true
 
-  # ── iOS: push to main only (no codesign — free tier safe) ─────
+  # ── iOS: push to main (no codesign — free tier safe) ──────────
   ios-workflow:
     name: iOS Build (no signing)
     max_build_duration: 60
     instance_type: mac_mini_m1
 
     environment:
-      flutter: stable
+      node: v18
       xcode: latest
       cocoapods: default
 
@@ -108,28 +119,36 @@ workflows:
           include: true
 
     scripts:
-      - name: Get packages
-        script: flutter pub get
+      - name: Install dependencies
+        script: yarn install --frozen-lockfile
 
-      - name: Install pods
-        script: cd ios && pod install
+      - name: Unit tests
+        script: yarn test --passWithNoTests
 
-      - name: Test
-        script: flutter test --reporter expanded
+      - name: Install CocoaPods
+        script: |
+          cd ios
+          pod install
 
       - name: Build iOS (no codesign)
         script: |
-          flutter build ios --release --no-codesign \
-            --build-name=1.0.$PROJECT_BUILD_NUMBER \
-            --build-number=$PROJECT_BUILD_NUMBER
+          xcodebuild \
+            -workspace ios/MyApp.xcworkspace \
+            -scheme MyApp \
+            -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION=$PROJECT_BUILD_NUMBER \
+            MARKETING_VERSION=1.0.$PROJECT_BUILD_NUMBER \
+            build
 
     artifacts:
-      - build/ios/iphoneos/Runner.app
+      - ios/build/Build/Products/Release-iphoneos/MyApp.app
 
     publishing:
       email:
         recipients:
-          - your@email.com   # ← replace with your email
+          - your@email.com    # ← replace with your email
         notify:
           success: true
           failure: true
