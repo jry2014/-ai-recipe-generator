@@ -84,7 +84,7 @@ workflows:
     publishing:
       email:
         recipients:
-          - xzpelaaja966@gmail.com   # ← replace with your email
+          - your@email.com   # ← replace with your email
         notify:
           success: false
           failure: true
