@@ -1,0 +1,135 @@
+workflows:
+
+  # ── Android: runs on every push to main/develop ───────────────
+  android-workflow:
+    name: Android Build & Test
+    max_build_duration: 60
+    instance_type: mac_mini_m1
+
+    environment:
+      flutter: stable
+      java: 17
+
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        - pattern: main
+          include: true
+        - pattern: develop
+          include: true
+
+    scripts:
+      - name: Get packages
+        script: flutter pub get
+
+      - name: Analyze
+        script: flutter analyze --fatal-infos
+
+      - name: Test
+        script: flutter test --reporter expanded
+
+      - name: Build debug APK
+        script: flutter build apk --debug
+
+      - name: Build release APK
+        script: |
+          flutter build apk --release \
+            --build-name=1.0.$PROJECT_BUILD_NUMBER \
+            --build-number=$PROJECT_BUILD_NUMBER
+
+      - name: Build App Bundle (AAB)
+        script: |
+          flutter build appbundle --release \
+            --build-name=1.0.$PROJECT_BUILD_NUMBER \
+            --build-number=$PROJECT_BUILD_NUMBER
+
+    artifacts:
+      - build/app/outputs/flutter-apk/app-debug.apk
+      - build/app/outputs/flutter-apk/app-release.apk
+      - build/app/outputs/bundle/release/app-release.aab
+
+    publishing:
+      email:
+        recipients:
+          - your@email.com   # ← replace with your email
+        notify:
+          success: true
+          failure: true
+
+  # ── PR check: fast lint+test only, no build artifact ──────────
+  pr-check:
+    name: PR — Lint & Test
+    max_build_duration: 20
+    instance_type: linux_x2
+
+    triggering:
+      events:
+        - pull_request
+      branch_patterns:
+        - pattern: '*'
+          include: true
+
+    scripts:
+      - name: Get packages
+        script: flutter pub get
+
+      - name: Analyze
+        script: flutter analyze --fatal-infos
+
+      - name: Test
+        script: flutter test --reporter expanded
+
+    publishing:
+      email:
+        recipients:
+          - xzpelaaja966@gmail.com   # ← replace with your email
+        notify:
+          success: false
+          failure: true
+
+  # ── iOS: push to main only (no codesign — free tier safe) ─────
+  ios-workflow:
+    name: iOS Build (no signing)
+    max_build_duration: 60
+    instance_type: mac_mini_m1
+
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+
+    scripts:
+      - name: Get packages
+        script: flutter pub get
+
+      - name: Install pods
+        script: cd ios && pod install
+
+      - name: Test
+        script: flutter test --reporter expanded
+
+      - name: Build iOS (no codesign)
+        script: |
+          flutter build ios --release --no-codesign \
+            --build-name=1.0.$PROJECT_BUILD_NUMBER \
+            --build-number=$PROJECT_BUILD_NUMBER
+
+    artifacts:
+      - build/ios/iphoneos/Runner.app
+
+    publishing:
+      email:
+        recipients:
+          - your@email.com   # ← replace with your email
+        notify:
+          success: true
+          failure: true
